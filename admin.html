@@ -1,0 +1,46 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Agenda · Administração</title><meta name="theme-color" content="#a8566a"><link rel="manifest" href="manifest-admin.json"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css"></head><body>
+<header><h1>Administração</h1><p>Painel da profissional</p></header>
+<main><section id="lg" class="card"><h2>Entrar</h2><input id="em" type="email" placeholder="E-mail" autocomplete="username"><input id="pw" type="password" placeholder="Senha" autocomplete="current-password"><button class="btn" id="in">Entrar</button></section>
+<div id="ad" hidden><nav id="nv"><button data-t="ag">Agenda</button><button data-t="sv">Serviços</button><button data-t="cf">Config</button></nav><div id="bd"></div><button class="btn ghost" id="out">Sair</button></div></main><div id="toast"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script><script src="common.js"></script>
+<script>
+const DEV='9Llqx8T5DPTLISwzAacqftBB4By2';let A=[],SV=[],CF={},tab='ag',first=true,unsubs=[];
+const beep=()=>{try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=880;o.start();o.stop(c.currentTime+.4)}catch(e){}};
+auth.onAuthStateChanged(u=>{$('#lg').hidden=!!u;$('#ad').hidden=!u;unsubs.forEach(f=>f());unsubs=[];if(u)start()});
+$('#in').onclick=()=>auth.signInWithEmailAndPassword($('#em').value.trim(),$('#pw').value).catch(()=>toast('E-mail ou senha incorretos'));
+$('#out').onclick=()=>auth.signOut();
+$('#nv').onclick=e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;render()}};
+function start(){first=true;const er=()=>toast('Sem permissão para este usuário');
+ unsubs.push(db.collection('appointments').orderBy('criadoEm','desc').limit(200).onSnapshot(q=>{
+  if(!first)q.docChanges().forEach(c=>{if(c.type=='added'&&c.doc.data().status=='pendente'){beep();toast('Novo agendamento: '+c.doc.data().nome)}});
+  first=false;A=q.docs.map(d=>({id:d.id,...d.data()}));const n=A.filter(a=>a.status=='pendente'||a.pedido).length;document.title=(n?'('+n+') ':'')+'Agenda';render()},er));
+ unsubs.push(db.collection('services').onSnapshot(q=>{SV=q.docs.map(d=>({id:d.id,...d.data()}));render()},er));
+ unsubs.push(db.doc('settings/public').onSnapshot(s=>{CF=s.exists?s.data():{};if(tab!='cf')render()},er))}
+const sec=(t,l)=>l.length?`<h2 style="color:var(--r);font-size:14px;text-transform:uppercase;margin:18px 4px 8px">${t} (${l.length})</h2>`+l.map(card).join(''):'';
+const btns=a=>a.pedido?`<button class="btn sm" data-a="free" data-i="${a.id}">Aprovar</button><button class="btn sm ghost" data-a="keep" data-i="${a.id}">Manter</button>`:a.status=='pendente'?`<button class="btn sm" data-a="ok" data-i="${a.id}">Confirmar</button><button class="btn sm ghost" data-a="no" data-i="${a.id}">Recusar</button>`:`<button class="btn sm ghost" data-a="free" data-i="${a.id}">Cancelar</button>`;
+const card=a=>`<div class="card"><div class="row"><b>${esc(a.nome)}</b><span class="tag ${a.status}">${a.pedido=='cancelar'?'Pede cancelar':a.pedido?'Pede troca':a.status}</span></div><p>${esc(a.servicoNome)} · ${fdate(a.data)} às ${a.hora}</p>${a.obs?`<p class="mut">${esc(a.obs)}</p>`:''}<div><a class="btn sm ghost" target="_blank" href="https://wa.me/${a.telefone}">WhatsApp</a>${btns(a)}</div></div>`;
+function render(){
+ document.querySelectorAll('#nv button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
+ let h='';
+ if(tab=='ag'){const td=iso(new Date()),act=A.filter(a=>['pendente','confirmado'].includes(a.status)&&a.data>=td),by=(x,y)=>(x.data+x.hora).localeCompare(y.data+y.hora);
+  h=sec('Pedidos de cancelamento ou troca',act.filter(a=>a.pedido))+sec('Aguardando confirmação',act.filter(a=>!a.pedido&&a.status=='pendente').sort(by))+sec('Confirmados',act.filter(a=>!a.pedido&&a.status=='confirmado').sort(by))||'<div class="card c"><p class="mut">Nenhum agendamento por enquanto.</p></div>'}
+ if(tab=='sv')h=`<div class="card"><h2>Novo serviço</h2><input id="sn" placeholder="Nome (ex.: Volume russo)"><input id="sp" type="number" inputmode="decimal" placeholder="Preço (R$)"><select id="sd">${[30,60,90,120,150,180,240].map(m=>`<option value="${m}">${m} min</option>`).join('')}</select><button class="btn" id="sa">Adicionar</button></div>`+SV.map(s=>`<div class="card row"><div><b>${esc(s.nome)}</b><p class="mut">${s.duracao} min · ${money(s.preco)}${s.ativo?'':' · inativo'}</p></div><div><button class="btn sm ghost" data-s="t" data-i="${s.id}">${s.ativo?'Desativar':'Ativar'}</button><button class="btn sm ghost" data-s="d" data-i="${s.id}">Excluir</button></div></div>`).join('');
+ if(tab=='cf'){const d=CF.dias||[1,2,3,4,5,6];h=`<div class="card"><h2>Negócio</h2><input id="cn" placeholder="Nome do negócio" value="${esc(CF.nome)}"><div class="row"><input id="ca" type="time" value="${CF.abre||'09:00'}" style="width:48%"><input id="cf" type="time" value="${CF.fecha||'18:00'}" style="width:48%"></div><div class="dias">${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map((n,i)=>`<label><input type="checkbox" class="dw" value="${i}" ${d.includes(i)?'checked':''}>${n}</label>`).join('')}</div><input id="cw" type="tel" placeholder="Seu WhatsApp com DDD" value="${esc(CF.whatsapp)}"><input id="cm" type="number" placeholder="Máx. de agendamentos por telefone por mês" value="${CF.maxAbertos||2}"><button class="btn" id="cs">Salvar</button></div>`+(auth.currentUser&&auth.currentUser.uid==DEV?`<div class="card"><h2>Programador</h2><input id="ru" placeholder="UID da profissional"><button class="btn" id="rb">Autorizar como profissional</button></div>`:'');}
+ $('#bd').innerHTML=h;bind()}
+function bind(){
+ const on=(i,f)=>{const e=$(i);if(e)e.onclick=f},err=e=>toast('Erro: '+(e.code||e.message));
+ on('#sa',()=>{const nome=$('#sn').value.trim();if(!nome)return toast('Digite o nome');db.collection('services').add({nome,preco:+$('#sp').value||0,duracao:+$('#sd').value,ativo:true}).then(()=>toast('Serviço adicionado')).catch(err)});
+ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const r=db.doc('services/'+b.dataset.i),s=SV.find(x=>x.id==b.dataset.i);(b.dataset.s=='t'?r.update({ativo:!s.ativo}):confirm('Excluir este serviço?')&&r.delete()).catch(err)});
+ on('#cs',()=>db.doc('settings/public').set({nome:$('#cn').value.trim()||'Agenda',abre:$('#ca').value,fecha:$('#cf').value,dias:[...document.querySelectorAll('.dw:checked')].map(x=>+x.value),whatsapp:$('#cw').value?phone($('#cw').value):'',maxAbertos:+$('#cm').value||2},{merge:true}).then(()=>toast('Configurações salvas')).catch(err));
+ on('#rb',()=>{const u=$('#ru').value.trim();if(u)db.doc('roles/'+u).set({role:'owner'}).then(()=>toast('Profissional autorizada')).catch(err)})}
+$('#bd').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=A.find(x=>x.id==b.dataset.i),k=b.dataset.a,r=db.doc('appointments/'+a.id);
+ try{if(k=='ok')await r.update({status:'confirmado'});
+  else if(k=='keep')await r.update({pedido:FV.delete(),pedidoEm:FV.delete()});
+  else{if(!confirm('Liberar o horário e encerrar este agendamento?'))return;
+   const bt=db.batch();bt.update(r,{status:k=='no'?'recusado':'cancelado',pedido:FV.delete(),pedidoEm:FV.delete()});
+   cells(a.hora,a.duracao).forEach(t=>bt.delete(db.doc('slots/'+a.data+'_'+t)));
+   const lk=db.doc('phoneLimits/'+await sha(a.telefone+'|'+a.data.slice(0,7))),ls=await lk.get();
+   if(ls.exists)ls.data().n>1?bt.update(lk,{n:ls.data().n-1}):bt.delete(lk);await bt.commit()}
+ }catch(err){toast('Erro: '+(err.code||err.message))}};
+</script></body></html>

@@ -1,0 +1,52 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Agendamento</title><meta name="theme-color" content="#a8566a"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css"></head><body>
+<header><h1 id="nome">Agendamento</h1><p>Escolha o serviço, o dia e o horário</p></header><main id="app"></main><div id="toast"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script><script src="common.js"></script>
+<script>
+let S={abre:'09:00',fecha:'18:00',dias:[1,2,3,4,5,6],maxAbertos:2,nome:'Agendamento',whatsapp:''},svcs=[],sv=null,day='',hr='',busy=new Set(),unsub=null;
+const app=$('#app'),c=new URLSearchParams(location.search).get('c');
+(async()=>{try{const s=await db.doc('settings/public').get();if(s.exists)S={...S,...s.data()}}catch(e){}
+$('#nome').textContent=S.nome;document.title=S.nome;c?mine(c):book()})();
+async function book(){
+ try{svcs=(await db.collection('services').where('ativo','==',true).get()).docs.map(d=>({id:d.id,...d.data()}))}catch(e){toast('Erro ao carregar serviços')}
+ const sv0=JSON.parse(localStorage.getItem('cli')||'{}');
+ app.innerHTML=`<section class="card"><h2>1. Serviço</h2><div id="sv">${svcs.map(s=>`<button class="opt" data-i="${s.id}"><b>${esc(s.nome)}</b><span>${s.duracao} min · ${money(s.preco)}</span></button>`).join('')||'<p class="mut">Nenhum serviço disponível.</p>'}</div></section>
+ <section class="card"><h2>2. Dia e horário</h2><input type="date" id="dt"><div id="hs" class="chips"></div></section>
+ <section class="card"><h2>3. Seus dados</h2><input id="nm" placeholder="Nome completo" autocomplete="name" value="${esc(sv0.nome)}"><input id="tl" type="tel" placeholder="WhatsApp com DDD" autocomplete="tel" value="${esc(sv0.tel)}"><textarea id="ob" rows="2" placeholder="Observações (opcional)"></textarea><p class="mut">Usamos seu nome e telefone só para gerenciar seu agendamento. <a href="privacidade.html">Privacidade</a></p><button class="btn" id="go">Solicitar agendamento</button></section>`;
+ $('#sv').onclick=e=>{const b=e.target.closest('.opt');if(!b)return;sv=svcs.find(s=>s.id==b.dataset.i);document.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on',x==b));hr='';slots()};
+ const dt=$('#dt'),t=new Date();dt.min=iso(t);t.setDate(t.getDate()+60);dt.max=iso(t);
+ dt.onchange=()=>{day=dt.value;hr='';slots()};$('#go').onclick=send;slots()}
+function slots(){
+ if(unsub)unsub();const h=$('#hs');h.onclick=null;
+ if(!sv||!day){h.innerHTML='<p class="mut" style="grid-column:1/-1">Escolha o serviço e o dia.</p>';return}
+ if(!S.dias.includes(new Date(day+'T12:00').getDay())){h.innerHTML='<p class="mut" style="grid-column:1/-1">Sem atendimento neste dia.</p>';return}
+ unsub=db.collection('slots').where('d','==',day).onSnapshot(q=>{busy=new Set(q.docs.map(d=>d.data().t));draw()},()=>toast('Erro ao carregar horários'))}
+function draw(){
+ const h=$('#hs'),[a,b]=S.abre.split(':').map(Number),[c2,d]=S.fecha.split(':').map(Number),end=c2*60+d,out=[],n=new Date(),nm=n.getHours()*60+n.getMinutes(),today=day==iso(n);
+ for(let m=a*60+b;m+sv.duracao<=end;m+=30){const hh=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),ok=cells(hh,sv.duracao).every(x=>!busy.has(x))&&!(today&&m<=nm+30);
+  out.push(`<button class="chip ${hh==hr?'on':''}" ${ok?'':'disabled'} data-h="${hh}">${hh}</button>`)}
+ h.innerHTML=out.join('')||'<p class="mut" style="grid-column:1/-1">Sem horários.</p>';
+ h.onclick=e=>{const b=e.target.closest('.chip');if(!b||b.disabled)return;hr=b.dataset.h;draw()}}
+async function send(){
+ const nome=$('#nm').value.trim(),raw=$('#tl').value;
+ if(!sv||!day||!hr)return toast('Escolha serviço, dia e horário');
+ if(nome.length<2||raw.replace(/\D/g,'').length<10)return toast('Preencha nome e WhatsApp com DDD');
+ const btn=$('#go');btn.disabled=true;
+ try{const tel=phone(raw),ph=await sha(tel),lr=db.doc('phoneLimits/'+await sha(tel+'|'+day.slice(0,7))),ls=await lr.get(),n=ls.exists?ls.data().n:0;
+  if(n>=(S.maxAbertos||2)){btn.disabled=false;return toast('Limite de agendamentos neste mês atingido. Fale com a profissional.')}
+  const ref=db.collection('appointments').doc(),b=db.batch();
+  b.set(ref,{nome,telefone:tel,phoneHash:ph,servicoId:sv.id,servicoNome:sv.nome,duracao:sv.duracao,data:day,hora:hr,obs:$('#ob').value.trim().slice(0,300),status:'pendente',criadoEm:FV.serverTimestamp()});
+  cells(hr,sv.duracao).forEach(t=>b.set(db.doc('slots/'+day+'_'+t),{d:day,t,s:'reservado'}));
+  ls.exists?b.update(lr,{n:n+1}):b.set(lr,{n:1});
+  await b.commit();localStorage.setItem('cli',JSON.stringify({nome,tel:raw}));done(ref.id,nome)
+ }catch(e){btn.disabled=false;toast('Não foi possível reservar. O horário pode ter acabado de ser ocupado.')}}
+function done(id,nome){
+ if(unsub)unsub();const link=location.origin+location.pathname+'?c='+id,m=`Olá! Sou ${nome} e solicitei ${sv.nome} em ${fdate(day)} às ${hr}.`;
+ app.innerHTML=`<section class="card c"><div class="ok">✓</div><h2>Solicitação enviada!</h2><p>Seu horário está reservado e aguarda a confirmação da profissional.</p><p class="mut">Guarde este link para acompanhar ou pedir alteração:</p><input readonly value="${link}" onclick="this.select()">${S.whatsapp?`<a class="btn" target="_blank" href="https://wa.me/${S.whatsapp}?text=${encodeURIComponent(m)}">Avisar no WhatsApp</a>`:''}<a class="btn ghost" href="${link}">Ver meu agendamento</a></section>`}
+function mine(id){
+ const r=db.doc('appointments/'+id),L={pendente:'Aguardando confirmação',confirmado:'Confirmado',recusado:'Não confirmado',cancelado:'Cancelado'};
+ r.onSnapshot(s=>{if(!s.exists){app.innerHTML='<section class="card"><p>Agendamento não encontrado.</p></section>';return}
+  const a=s.data(),open=['pendente','confirmado'].includes(a.status);
+  app.innerHTML=`<section class="card"><span class="tag ${a.status}">${L[a.status]}</span><h2 style="margin-top:12px">${esc(a.servicoNome)}</h2><p>${fdate(a.data)} às ${a.hora}</p><p class="mut">${esc(a.nome)}</p>${a.pedido?`<p class="mut">Pedido de ${a.pedido=='cancelar'?'cancelamento':'troca'} enviado. Aguarde a aprovação.</p>`:open?`<button class="btn ghost" data-p="remarcar">Pedir troca de horário</button><button class="btn ghost" data-p="cancelar">Pedir cancelamento</button>`:''}<a class="btn" href="./">Novo agendamento</a></section>`;
+  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>r.update({pedido:b.dataset.p,pedidoEm:FV.serverTimestamp()}).catch(()=>toast('Erro ao enviar pedido')))},()=>{app.innerHTML='<section class="card"><p>Não foi possível abrir este agendamento.</p></section>'})}
+</script></body></html>

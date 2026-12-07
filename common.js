@@ -1,0 +1,10 @@
+const $=s=>document.querySelector(s);
+const sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const toast=m=>{const e=$('#toast');e.textContent=m;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),3500)};
+const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const cells=(h,d)=>{const[a,b]=h.split(':').map(Number),m=a*60+b,r=[];for(let i=0;i<d;i+=30){const x=m+i;r.push(String(Math.floor(x/60)).padStart(2,'0')+String(x%60).padStart(2,'0'))}return r};
+const fdate=d=>d.split('-').reverse().join('/');
+const iso=d=>d.toLocaleDateString('sv-SE');
+const phone=v=>{v=v.replace(/\D/g,'');return v.length<=11?'55'+v:v};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
