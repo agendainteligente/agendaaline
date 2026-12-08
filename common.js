@@ -7,6 +7,8 @@ const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2
 const blk=d=>Math.ceil(d/5)*5;
 const locks=(day,h,d)=>{const s=tm(h)/5,r=[];for(let i=0;i<blk(d)/5;i++)r.push(day+'_'+(s+i));return r};
 const st=x=>tm(x.t.slice(0,2)+':'+x.t.slice(2));
+const cpfOk=c=>{if(c.length!=11||/^(\d)\1+$/.test(c))return false;for(let t=9;t<11;t++){let s=0;for(let i=0;i<t;i++)s+=c[i]*(t+1-i);if((s*10%11)%10!=c[t])return false}return true};
+const cpfFmt=c=>c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');
 const fdate=d=>d.split('-').reverse().join('/');
 const iso=d=>d.toLocaleDateString('sv-SE');
 const phone=v=>{v=v.replace(/\D/g,'');return v.length<=11?'55'+v:v};

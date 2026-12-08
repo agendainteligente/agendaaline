@@ -3,7 +3,7 @@
 <main><section id="lg" class="card"><h2>Entrar</h2><input id="em" type="email" placeholder="E-mail" autocomplete="username"><input id="pw" type="password" placeholder="Senha" autocomplete="current-password"><button class="btn" id="in">Entrar</button></section>
 <div id="ad" hidden><nav id="nv"><button data-t="ag">Agenda</button><button data-t="sv">Serviços</button><button data-t="bl">Bloqueios</button><button data-t="cf">Config</button></nav><div id="bd"></div><button class="btn ghost" id="out">Sair</button></div></main><div id="toast"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js"></script><script src="common.js"></script>
+<script src="firebase-config.js"></script><script src="common.js?v=3"></script>
 <script>
 const DEV='9Llqx8T5DPTLISwzAacqftBB4By2';let A=[],SV=[],BL=[],W=null,CF={},tab='ag',first=true,unsubs=[];
 const beep=()=>{try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=880;o.start();o.stop(c.currentTime+.4)}catch(e){}};
@@ -19,8 +19,15 @@ function start(){first=true;const er=()=>toast('Sem permissão para este usuári
  unsubs.push(db.collection('services').onSnapshot(q=>{SV=q.docs.map(d=>({id:d.id,...d.data()}));render()},er));
  unsubs.push(db.doc('settings/public').onSnapshot(s=>{CF=s.exists?s.data():{};if(tab!='cf')render()},er))}
 const sec=(t,l)=>l.length?`<h2 style="color:var(--r);font-size:14px;text-transform:uppercase;margin:18px 4px 8px">${t} (${l.length})</h2>`+l.map(card).join(''):'';
+const lk=a=>new URL('index.html?c='+a.id,location.href).href;
+const wa=(a,m)=>`https://wa.me/${a.telefone}?text=${encodeURIComponent(m)}`;
+const msgC=a=>`Olá, ${a.nome.split(' ')[0]}! Seu horário de ${a.servicoNome} está confirmado para ${fdate(a.data)} às ${a.hora}. Veja os detalhes e salve na sua agenda: ${lk(a)}`;
+const wl=a=>{const p=a.nome.split(' ')[0],B=(m,t)=>`<a class="btn sm ghost" target="_blank" href="${wa(a,m)}">${t}</a>`;
+ if(a.status!='confirmado'||a.pedido)return B('Olá, '+p+'!','WhatsApp');
+ const am=new Date();am.setDate(am.getDate()+1);const d=a.data==iso(new Date())?'hoje':a.data==iso(am)?'amanhã':'';
+ return B(msgC(a),'Avisar cliente')+(d?B(`Olá, ${p}! Lembrete: seu horário de ${a.servicoNome} é ${d} às ${a.hora}. Detalhes: ${lk(a)}`,'Lembrar'):'')};
 const btns=a=>a.pedido?`<button class="btn sm" data-a="free" data-i="${a.id}">Aprovar</button><button class="btn sm ghost" data-a="keep" data-i="${a.id}">Manter</button>`:a.status=='pendente'?`<button class="btn sm" data-a="ok" data-i="${a.id}">Confirmar</button><button class="btn sm ghost" data-a="no" data-i="${a.id}">Recusar</button>`:`<button class="btn sm ghost" data-a="free" data-i="${a.id}">Cancelar</button>`;
-const card=a=>`<div class="card"><div class="row"><b>${esc(a.nome)}</b><span class="tag ${a.status}">${a.pedido=='cancelar'?'Pede cancelar':a.pedido?'Pede troca':a.status}</span></div><p>${esc(a.servicoNome)} · ${fdate(a.data)} às ${a.hora}</p>${a.obs?`<p class="mut">${esc(a.obs)}</p>`:''}<div><a class="btn sm ghost" target="_blank" href="https://wa.me/${a.telefone}">WhatsApp</a>${btns(a)}</div></div>`;
+const card=a=>`<div class="card"><div class="row"><b>${esc(a.nome)}</b><span class="tag ${a.status}">${a.pedido=='cancelar'?'Pede cancelar':a.pedido?'Pede troca':a.status}</span></div><p>${esc(a.servicoNome)} · ${fdate(a.data)} às ${a.hora}</p>${a.obs?`<p class="mut">${esc(a.obs)}</p>`:''}${a.cpf?`<p class="mut">CPF ${cpfFmt(a.cpf)}</p>`:''}<div>${wl(a)}${btns(a)}</div></div>`;
 const DN=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 function wk(){return CF.semana?JSON.parse(JSON.stringify(CF.semana)):Object.fromEntries((CF.dias||[1,2,3,4,5,6]).map(d=>[d,[{a:CF.abre||'09:00',b:CF.fecha||'18:00'}]]))}
 function drawWk(){$('#wk').innerHTML=[1,2,3,4,5,6,0].map(d=>{const l=W[d];return `<div class="dy"><label><input type="checkbox" data-w="o" data-d="${d}" ${l?'checked':''}><b>${DN[d]}</b>${l?'':'<span class="mut">Fechado</span>'}</label>${l?l.map((i,k)=>`<div class="iv"><input type="time" value="${i.a}" data-w="a" data-d="${d}" data-k="${k}"><span>até</span><input type="time" value="${i.b}" data-w="b" data-d="${d}" data-k="${k}"><button class="x" data-w="r" data-d="${d}" data-k="${k}">✕</button></div>`).join('')+`<button class="btn sm ghost" data-w="n" data-d="${d}">+ Intervalo</button>`:''}</div>`}).join('')}
@@ -50,7 +57,7 @@ function bind(){
  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const r=db.doc('services/'+b.dataset.i),s=SV.find(x=>x.id==b.dataset.i);(b.dataset.s=='t'?r.update({ativo:!s.ativo}):confirm('Excluir este serviço?')&&r.delete()).catch(err)});
  on('#rb',()=>{const u=$('#ru').value.trim();if(u)db.doc('roles/'+u).set({role:'owner'}).then(()=>toast('Profissional autorizada')).catch(err)})}
 $('#bd').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=A.find(x=>x.id==b.dataset.i),k=b.dataset.a,r=db.doc('appointments/'+a.id);
- try{if(k=='ok')await r.update({status:'confirmado'});
+ try{if(k=='ok'){await r.update({status:'confirmado'});window.open(wa(a,msgC(a)),'_blank')}
   else if(k=='keep')await r.update({pedido:FV.delete(),pedidoEm:FV.delete()});
   else{if(!confirm('Liberar o horário e encerrar este agendamento?'))return;
    const bt=db.batch();bt.update(r,{status:k=='no'?'recusado':'cancelado',pedido:FV.delete(),pedidoEm:FV.delete()});
