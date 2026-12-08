@@ -6,7 +6,7 @@
 let S={abre:'09:00',fecha:'18:00',dias:[1,2,3,4,5,6],maxAbertos:2,nome:'Agendamento',whatsapp:''},svcs=[],sv=null,day='',hr='',busy=new Set(),unsub=null;
 const app=$('#app'),c=new URLSearchParams(location.search).get('c');
 (async()=>{try{const s=await db.doc('settings/public').get();if(s.exists)S={...S,...s.data()}}catch(e){}
-$('#nome').textContent=S.nome;document.title=S.nome;c?mine(c):book()})();
+if(!S.semana){S.semana={};S.dias.forEach(d=>S.semana[d]=[{a:S.abre,b:S.fecha}])}$('#nome').textContent=S.nome;document.title=S.nome;c?mine(c):book()})();
 async function book(){
  try{svcs=(await db.collection('services').where('ativo','==',true).get()).docs.map(d=>({id:d.id,...d.data()}))}catch(e){toast('Erro ao carregar serviços')}
  const sv0=JSON.parse(localStorage.getItem('cli')||'{}');
@@ -19,13 +19,13 @@ async function book(){
 function slots(){
  if(unsub)unsub();const h=$('#hs');h.onclick=null;
  if(!sv||!day){h.innerHTML='<p class="mut" style="grid-column:1/-1">Escolha o serviço e o dia.</p>';return}
- if(!S.dias.includes(new Date(day+'T12:00').getDay())){h.innerHTML='<p class="mut" style="grid-column:1/-1">Sem atendimento neste dia.</p>';return}
- unsub=db.collection('slots').where('d','==',day).onSnapshot(q=>{busy=new Set(q.docs.map(d=>d.data().t));draw()},()=>toast('Erro ao carregar horários'))}
+ unsub=db.collection('slots').where('d','==',day).onSnapshot(q=>{busy=q.docs.map(d=>{const x=d.data(),a=st(x);return[a,a+(x.n||30)]});draw()},()=>toast('Erro ao carregar horários'))}
 function draw(){
- const h=$('#hs'),[a,b]=S.abre.split(':').map(Number),[c2,d]=S.fecha.split(':').map(Number),end=c2*60+d,out=[],n=new Date(),nm=n.getHours()*60+n.getMinutes(),today=day==iso(n);
- for(let m=a*60+b;m+sv.duracao<=end;m+=30){const hh=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),ok=cells(hh,sv.duracao).every(x=>!busy.has(x))&&!(today&&m<=nm+30);
-  out.push(`<button class="chip ${hh==hr?'on':''}" ${ok?'':'disabled'} data-h="${hh}">${hh}</button>`)}
- h.innerHTML=out.join('')||'<p class="mut" style="grid-column:1/-1">Sem horários.</p>';
+ const h=$('#hs'),iv=(S.semana||{})[new Date(day+'T12:00').getDay()]||[],out=[],n=new Date(),nm=n.getHours()*60+n.getMinutes(),today=day==iso(n),p=S.passo||30,L=blk(sv.duracao);
+ iv.forEach(i=>{const e=tm(i.b);for(let m=Math.ceil(tm(i.a)/5)*5;m+sv.duracao<=e;m+=p){
+  const ok=!busy.some(r=>m<r[1]&&r[0]<m+L)&&!(today&&m<=nm+30);
+  out.push(`<button class="chip ${hm(m)==hr?'on':''}" ${ok?'':'disabled'} data-h="${hm(m)}">${hm(m)}</button>`)}});
+ h.innerHTML=out.join('')||'<p class="mut" style="grid-column:1/-1">Sem atendimento neste dia.</p>';
  h.onclick=e=>{const b=e.target.closest('.chip');if(!b||b.disabled)return;hr=b.dataset.h;draw()}}
 async function send(){
  const nome=$('#nm').value.trim(),raw=$('#tl').value;
@@ -34,9 +34,10 @@ async function send(){
  const btn=$('#go');btn.disabled=true;
  try{const tel=phone(raw),ph=await sha(tel),lr=db.doc('phoneLimits/'+await sha(tel+'|'+day.slice(0,7))),ls=await lr.get(),n=ls.exists?ls.data().n:0;
   if(n>=(S.maxAbertos||2)){btn.disabled=false;return toast('Limite de agendamentos neste mês atingido. Fale com a profissional.')}
-  const ref=db.collection('appointments').doc(),b=db.batch();
+  const ref=db.collection('appointments').doc(),b=db.batch(),t=hr.replace(':','');
   b.set(ref,{nome,telefone:tel,phoneHash:ph,servicoId:sv.id,servicoNome:sv.nome,duracao:sv.duracao,data:day,hora:hr,obs:$('#ob').value.trim().slice(0,300),status:'pendente',criadoEm:FV.serverTimestamp()});
-  cells(hr,sv.duracao).forEach(t=>b.set(db.doc('slots/'+day+'_'+t),{d:day,t,s:'reservado'}));
+  b.set(db.doc('slots/'+day+'_'+t),{d:day,t,n:blk(sv.duracao),s:'reservado'});
+  locks(day,hr,sv.duracao).forEach(id=>b.set(db.doc('locks/'+id),{x:1}));
   ls.exists?b.update(lr,{n:n+1}):b.set(lr,{n:1});
   await b.commit();localStorage.setItem('cli',JSON.stringify({nome,tel:raw}));done(ref.id,nome)
  }catch(e){btn.disabled=false;toast('Não foi possível reservar. O horário pode ter acabado de ser ocupado.')}}
