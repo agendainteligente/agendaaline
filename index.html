@@ -40,11 +40,12 @@ async function send(){
   b.set(db.doc('slots/'+day+'_'+t),{d:day,t,n:blk(sv.duracao),s:'reservado'});
   locks(day,hr,sv.duracao).forEach(id=>b.set(db.doc('locks/'+id),{x:1}));
   ls.exists?b.update(lr,{n:n+1}):b.set(lr,{n:1});
-  await b.commit();localStorage.setItem('cli',JSON.stringify({nome,tel:raw}));done(ref.id,nome)
+  await b.commit();ping(ref.id);localStorage.setItem('cli',JSON.stringify({nome,tel:raw}));done(ref.id,nome)
  }catch(e){btn.disabled=false;toast('Não foi possível reservar. O horário pode ter acabado de ser ocupado.')}}
 function done(id,nome){
  if(unsub)unsub();const link=location.origin+location.pathname+'?c='+id,m=`Olá! Sou ${nome} e solicitei ${sv.nome} em ${fdate(day)} às ${hr}.`;
  app.innerHTML=`<section class="card c"><div class="ok">✓</div><h2>Solicitação enviada!</h2><p>Seu horário está reservado e aguarda a confirmação da profissional.</p><p class="mut">Guarde este link para acompanhar ou pedir alteração:</p><input readonly value="${link}" onclick="this.select()">${S.whatsapp?`<a class="btn" target="_blank" href="https://wa.me/${S.whatsapp}?text=${encodeURIComponent(m)}">Avisar no WhatsApp</a>`:''}<a class="btn ghost" href="${link}">Ver meu agendamento</a></section>`}
+const ping=id=>{if(S.pushUrl)fetch(S.pushUrl+'/notify',{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify({id})}).catch(()=>{})};
 const stamp=(a,m)=>a.data.replace(/-/g,'')+'T'+hm(m).replace(':','')+'00';
 const gcal=a=>{const s=tm(a.hora);return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(a.servicoNome+' - '+S.nome)+'&dates='+stamp(a,s)+'/'+stamp(a,s+a.duracao)+'&details='+encodeURIComponent('Agendamento confirmado.')};
 function ics(a,id){const s=tm(a.hora),al=x=>`BEGIN:VALARM\r\nTRIGGER:${x}\r\nACTION:DISPLAY\r\nDESCRIPTION:Lembrete do seu horário\r\nEND:VALARM\r\n`,
@@ -56,5 +57,5 @@ function mine(id){
   const a=s.data(),open=['pendente','confirmado'].includes(a.status);
   app.innerHTML=`<section class="card"><span class="tag ${a.status}">${L[a.status]}</span><h2 style="margin-top:12px">${esc(a.servicoNome)}</h2><p>${fdate(a.data)} às ${a.hora}</p><p class="mut">${esc(a.nome)}</p>${a.pedido?`<p class="mut">Pedido de ${a.pedido=='cancelar'?'cancelamento':'troca'} enviado. Aguarde a aprovação.</p>`:open?`<button class="btn ghost" data-p="remarcar">Pedir troca de horário</button><button class="btn ghost" data-p="cancelar">Pedir cancelamento</button>`:''}${a.status=='confirmado'?`<a class="btn" target="_blank" href="${gcal(a)}">Salvar no Google Agenda</a><button class="btn ghost" data-ics>Baixar para outro calendário (.ics)</button>`:''}<a class="btn ghost" href="./">Novo agendamento</a></section>`;
   const ib=app.querySelector('[data-ics]');if(ib)ib.onclick=()=>ics(a,id);
-  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>r.update({pedido:b.dataset.p,pedidoEm:FV.serverTimestamp()}).catch(()=>toast('Erro ao enviar pedido')))},()=>{app.innerHTML='<section class="card"><p>Não foi possível abrir este agendamento.</p></section>'})}
+  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>r.update({pedido:b.dataset.p,pedidoEm:FV.serverTimestamp()}).then(()=>ping(id)).catch(()=>toast('Erro ao enviar pedido')))},()=>{app.innerHTML='<section class="card"><p>Não foi possível abrir este agendamento.</p></section>'})}
 </script></body></html>
