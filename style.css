@@ -44,3 +44,6 @@ b.g{background:var(--g)}b.v{background:#2e7d5b}
 .sheet>div{width:100%;max-width:560px;max-height:90%;overflow:auto;margin:0 auto;padding:18px 18px calc(18px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;background:var(--cd)}
 .sheet h2{margin:0 0 12px;font-size:14px;color:var(--r);text-transform:uppercase;letter-spacing:.8px}
 .fpg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.fpg .chip{padding:9px 14px}
+.dd:disabled{opacity:.3}
+.opn{display:flex;align-items:center;gap:8px;margin:0 0 6px}.opn input{width:auto;margin:0}
+.warn{margin-top:8px;padding:14px;border:1px solid var(--g);border-radius:14px;background:var(--bg)}.warn b{color:var(--r)}.warn p{margin:8px 0 0}.warn ul{margin:8px 0 0 18px;padding:0}.warn li{margin:2px 0;font-size:14px}

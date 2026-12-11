@@ -19,16 +19,24 @@ async function book(){
 function slots(){
  if(unsub)unsub();const h=$('#hs');h.onclick=null;
  if(!sv||!day){h.innerHTML='<p class="mut" style="grid-column:1/-1">Escolha o serviço e o dia.</p>';return}
- unsub=db.collection('slots').where('d','==',day).onSnapshot(q=>{busy=q.docs.map(d=>{const x=d.data(),a=st(x);return[a,a+(x.n||30)]});draw()},()=>toast('Erro ao carregar horários'))}
+ unsub=db.collection('slots').where('d','==',day).onSnapshot(q=>{busy=q.docs.map(d=>{const x=d.data(),a=st(x);return[a,a+(x.n||30),x.s]});draw()},()=>toast('Erro ao carregar horários'))}
 const fdur=d=>d<60?d+' min':Math.floor(d/60)+'h'+(d%60?String(d%60).padStart(2,'0'):'');
 function draw(){
- const h=$('#hs'),iv=(S.semana||{})[new Date(day+'T12:00').getDay()]||[],ls=[],n=new Date(),nm=n.getHours()*60+n.getMinutes(),today=day==iso(n),p=S.passo||30,L=blk(sv.duracao);
+ const h=$('#hs'),iv=S.excecoes&&S.excecoes[day]!==undefined?S.excecoes[day]:(S.semana||{})[new Date(day+'T12:00').getDay()]||[],ls=[],n=new Date(),nm=n.getHours()*60+n.getMinutes(),today=day==iso(n),p=S.passo||30,L=blk(sv.duracao);
  iv.forEach(i=>{const e=tm(i.b);for(let m=Math.ceil(tm(i.a)/5)*5;m+sv.duracao<=e;m+=p)
   if(!busy.some(r=>m<r[1]&&r[0]<m+L)&&!(today&&m<=nm+30))ls.push(m)});
  if(hr&&!ls.includes(tm(hr)))hr='';
+ const gp=[];iv.forEach((i,ix)=>{let s=Math.ceil(tm(i.a)/5)*5;const e=tm(i.b);if(today)s=Math.max(s,Math.ceil((nm+30)/5)*5);
+  busy.filter(r=>r[1]>s&&r[0]<e).sort((x,y)=>x[0]-y[0]).forEach(r=>{if(r[0]>s)gp.push([s,Math.min(r[0],e),r[2]=='bloqueado'?'b':'c']);s=Math.max(s,r[1])});
+  if(e>s)gp.push([s,e,ix<iv.length-1?'p':'f'])});
+ const sh=gp.filter(g=>g[1]-g[0]<sv.duracao&&g[1]-g[0]>=15),R={b:'até um compromisso da profissional',c:'até o próximo atendimento',p:'até a pausa do almoço',f:'até o fim do expediente'},
+ wm='https://wa.me/'+S.whatsapp+'?text='+encodeURIComponent('Olá! Gostaria de agendar '+sv.nome+' em '+fdate(day)+', mas não encontrei um horário com '+fdur(sv.duracao)+' livres. Podemos ver uma opção?'),
+ nofit=`<div class="warn"><b>Esse serviço é mais longo que o tempo livre deste dia</b><p>${esc(sv.nome)} leva ${fdur(sv.duracao)}, mas os espaços livres são menores:</p><ul>${sh.slice(0,4).map(g=>`<li>${hm(g[0])} às ${hm(g[1])} (${fdur(g[1]-g[0])}), ${R[g[2]]}</li>`).join('')}</ul><p>Para atender você com calma, sem correria nem atraso, escolha outro dia ou um serviço de menor duração${S.whatsapp?`, ou <a target="_blank" href="${wm}">fale com a profissional</a>`:''}.</p></div>`,
+ sm=sh.filter(g=>g[1]-g[0]>=30),
+ tip=ls.length&&sm.length?`<p class="mut" style="margin-top:12px;font-size:13px">Há também espaços livres menores que ${fdur(sv.duracao)} neste dia (${sm.slice(0,3).map(g=>hm(g[0])+' às '+hm(g[1])).join(', ')}), curtos demais para este serviço.</p>`:'';
  const g=[['Manhã',0,720],['Tarde',720,1080],['Noite',1080,1440]].map(([t,a,b])=>{const l=ls.filter(m=>m>=a&&m<b),all=more[t],v=all?l:l.slice(0,16);
   return l.length?`<div class="per"><h3>${t}</h3><div class="chips">${v.map(m=>`<button class="chip ${hm(m)==hr?'on':''}" data-h="${hm(m)}">${hm(m)}</button>`).join('')}</div>${l.length>16&&!all?`<button class="more" data-more="${t}">Ver todos os ${l.length} horários</button>`:''}</div>`:''}).join('');
- h.innerHTML=(iv.length?`<p class="mut" style="margin:0 0 4px">Duração: ${fdur(sv.duracao)}. Mostramos só os horários em que o serviço cabe inteiro.</p>`:'')+(g||`<p class="mut">${iv.length?'Sem horários livres neste dia. Escolha outro dia.':'Sem atendimento neste dia.'}</p>`);
+ h.innerHTML=(iv.length?`<p class="mut" style="margin:0 0 4px">Duração: ${fdur(sv.duracao)}. Mostramos só os horários em que o serviço cabe inteiro.</p>`:'')+(g||(sh.length?nofit:`<p class="mut">${iv.length?'Sem horários livres neste dia. Escolha outro dia.':'Sem atendimento neste dia.'}</p>`))+tip;
  h.onclick=e=>{const m=e.target.closest('[data-more]');if(m){more[m.dataset.more]=1;draw();return}const b=e.target.closest('.chip');if(!b)return;hr=b.dataset.h;draw()}}
 async function send(){
  const nome=$('#nm').value.trim(),raw=$('#tl').value;
