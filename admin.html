@@ -1,16 +1,16 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Agenda · Administração</title><meta name="theme-color" content="#a8566a"><link rel="manifest" href="manifest-admin.json"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=3"></head><body>
 <header><h1>Administração</h1><p>Painel da profissional</p></header>
 <main><section id="lg" class="card"><h2>Entrar</h2><input id="em" type="email" placeholder="E-mail" autocomplete="username"><input id="pw" type="password" placeholder="Senha" autocomplete="current-password"><button class="btn" id="in">Entrar</button></section>
-<div id="ad" hidden><nav id="nv"><button data-t="ag">Agenda</button><button data-t="sv">Serviços</button><button data-t="bl">Bloqueios</button><button data-t="cf">Config</button></nav><div id="bd"></div><button class="btn ghost" id="out">Sair</button></div></main><div id="toast"></div>
+<div id="ad" hidden><nav id="nv"><button data-t="ag">Agenda</button><button data-t="sv">Serviços</button><button data-t="bl">Bloqueios</button><button data-t="cx">Caixa</button><button data-t="cf">Config</button></nav><div id="bd"></div><button class="btn ghost" id="out">Sair</button></div></main><div id="sheet" class="sheet" hidden></div><div id="toast"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script><script src="common.js?v=3"></script>
 <script>
-const DEV='9Llqx8T5DPTLISwzAacqftBB4By2';let A=[],SV=[],BL=[],W=null,PS='',CF={},tab='ag',first=true,unsubs=[],SD=iso(new Date()),CM=SD.slice(0,7),FM=CM;
+const DEV='9Llqx8T5DPTLISwzAacqftBB4By2';let A=[],SV=[],BL=[],W=null,PS='',CF={},tab='ag',first=true,unsubs=[],SD=iso(new Date()),CM=SD.slice(0,7),FM=CM,XM=CM,XP='mes',FD=[],fu=null,FY='',ED=null,TP='receita',FP=localStorage.getItem('fp')||'Pix';
 const beep=()=>{try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=880;o.start();o.stop(c.currentTime+.4)}catch(e){}};
-auth.onAuthStateChanged(u=>{$('#lg').hidden=!!u;$('#ad').hidden=!u;unsubs.forEach(f=>f());unsubs=[];if(u)start()});
+auth.onAuthStateChanged(u=>{$('#lg').hidden=!!u;$('#ad').hidden=!u;unsubs.forEach(f=>f());unsubs=[];if(fu)fu();fu=null;FY='';FD=[];if(u)start()});
 $('#in').onclick=()=>auth.signInWithEmailAndPassword($('#em').value.trim(),$('#pw').value).catch(()=>toast('E-mail ou senha incorretos'));
 $('#out').onclick=()=>auth.signOut();
-$('#nv').onclick=e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;if(tab=='cf')W=wk();render()}};
+$('#nv').onclick=e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;if(tab=='cf')W=wk();if(tab=='cx')loadFin();render()}};
 function start(){first=true;const er=()=>toast('Sem permissão para este usuário'),t0=new Date(),from=iso(new Date(t0.getFullYear(),t0.getMonth()-1,1));FM=from.slice(0,7);
  unsubs.push(db.collection('appointments').where('data','>=',from).orderBy('data').limit(1500).onSnapshot(q=>{
   if(!first)q.docChanges().forEach(c=>{if(c.type=='added'&&c.doc.data().status=='pendente'){beep();toast('Novo agendamento: '+c.doc.data().nome)}});
@@ -59,16 +59,58 @@ function cal(){const[y,m]=CM.split('-').map(Number),td=iso(new Date()),f=new Dat
  for(let d=1;d<=nd;d++){const k=CM+'-'+String(d).padStart(2,'0'),l=mp[k]||[],off=!ws[new Date(y,m-1,d).getDay()]||bk.has(k);
   c+=`<button class="dd${k==SD?' on':''}${k==td?' td':''}${off?' off':''}" data-day="${k}">${d}<em>${l.some(att)?'<b class="g"></b>':''}${l.some(a=>a.status=='confirmado'&&!a.pedido)?'<b class="v"></b>':''}${l.some(a=>a.status=='atendido')?'<b></b>':''}</em></button>`}
  return `<div class="card"><div class="row"><button class="btn sm ghost" data-m="-1" ${CM<=FM?'disabled':''}>‹</button><b>${MN[m-1]} ${y}</b><button class="btn sm ghost" data-m="1" ${CM>=mx?'disabled':''}>›</button></div><div class="cal">${c}</div><div class="row" style="margin-top:10px"><span class="mut" style="font-size:12px">dias apagados: sem atendimento<br><b class="lg g"></b>precisa de ação <b class="lg v"></b>confirmado <b class="lg"></b>atendido</span><button class="btn sm ghost" data-hoje="1">Hoje</button></div></div>`}
+const CR=['Atendimento','Produtos','Outros'],CD=['Material','Aluguel','Marketing','Impostos','Equipamento','Transporte','Outros'],FG=['Pix','Dinheiro','Débito','Crédito','Outro'];
+let XF='Pix',DA=null;
+const num=v=>{v=String(v).replace(/[R$\s]/g,'');if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');return +v||0},
+fmtIn=v=>v>0?(+v).toFixed(2).replace('.',','):'',mname=ym=>MN[+ym.slice(5)-1]+' '+ym.slice(0,4),inP=d=>XP=='ano'?d.slice(0,4)==XM.slice(0,4):d.slice(0,7)==XM,
+sm=l=>l.reduce((s,f)=>s+(+f.valor||0),0),
+fch=()=>`<div class="fpg">${FG.map(f=>`<button class="chip${f==XF?' on':''}" data-x="f" data-v="${f}">${f}</button>`).join('')}</div>`,
+shOpen=h=>{const s=$('#sheet');s.innerHTML='<div>'+h+'</div>';s.hidden=false},shClose=()=>{$('#sheet').hidden=true;ED=null;DA=null};
+function loadFin(){const y=XM.slice(0,4);if(y==FY&&fu)return;if(fu)fu();FY=y;
+ fu=db.collection('finance').where('data','>=',y+'-01-01').where('data','<=',y+'-12-31').orderBy('data').onSnapshot(q=>{FD=q.docs.map(d=>({id:d.id,...d.data()}));if(tab=='cx')render()},()=>toast('Sem permissão para este usuário'))}
+function cxView(){
+ const L=FD.filter(f=>inP(f.data)),R=L.filter(f=>f.tipo=='receita'),D=L.filter(f=>f.tipo=='despesa'),r=sm(R),d=sm(D),at=R.filter(f=>f.apptId),
+ grp=(l,k)=>Object.entries(l.reduce((o,f)=>{const n=f[k]||'Outros';o[n]=(o[n]||0)+(+f.valor||0);return o},{})).sort((x,y)=>y[1]-x[1]),
+ bars=(g,t)=>g.length?`<div class="card"><h2>${t}</h2>`+g.map(([n,v])=>`<div class="bl"><div class="row"><span>${esc(n)}</span><b>${money(v)}</b></div><div class="bar"><i style="width:${Math.max(3,Math.round(v/g[0][1]*100))}%"></i></div></div>`).join('')+'</div>':'',
+ pv=XP=='mes'?A.filter(a=>a.status=='confirmado'&&a.data.slice(0,7)==XM):[],pvv=pv.reduce((s,a)=>{const x=SV.find(z=>z.id==a.servicoId);return s+(x?+x.preco||0:0)},0),
+ it=f=>`<div class="card row lc" data-c="ed" data-i="${f.id}"><div><b>${esc(f.desc||f.cat)}</b><p class="mut">${esc(f.cat||'')} · ${esc(f.forma||'')}${f.apptId?' · atendimento':''}</p></div><b class="${f.tipo=='receita'?'pos':'neg'}">${f.tipo=='receita'?'+':'−'} ${money(f.valor)}</b></div>`;
+ let h=`<div class="card"><div class="seg"><button data-c="p" data-v="mes" class="${XP=='mes'?'on':''}">Mês</button><button data-c="p" data-v="ano" class="${XP=='ano'?'on':''}">Ano</button></div><div class="row"><button class="btn sm ghost" data-c="mv" data-v="-1">‹</button><b>${XP=='ano'?XM.slice(0,4):mname(XM)}</b><button class="btn sm ghost" data-c="mv" data-v="1">›</button></div></div>`;
+ h+=`<div class="card c"><p class="mut">Resultado ${XP=='ano'?'do ano':'do mês'}</p><p class="big ${r-d<0?'neg':'pos'}">${money(r-d)}</p><div class="row"><div><span class="mut">Receitas</span><br><b class="pos">${money(r)}</b></div><div><span class="mut">Despesas</span><br><b class="neg">${money(d)}</b></div></div>${at.length?`<p class="mut" style="margin-top:10px">${at.length} atendimento${at.length>1?'s':''} · ticket médio ${money(sm(at)/at.length)}</p>`:''}${pvv?`<p class="mut">Confirmados ainda não lançados: ${money(pvv)} (${pv.length})</p>`:''}</div>`;
+ h+=`<div class="row" style="gap:10px;flex-wrap:nowrap"><button class="btn" data-c="new" data-v="receita">+ Receita</button><button class="btn ghost" data-c="new" data-v="despesa">+ Despesa</button></div>`;
+ if(XP=='ano'){const y=XM.slice(0,4),rows=MN.map((n,i)=>{const k=y+'-'+String(i+1).padStart(2,'0'),l=FD.filter(f=>f.data.slice(0,7)==k),a=sm(l.filter(f=>f.tipo=='receita')),b=sm(l.filter(f=>f.tipo=='despesa'));return a||b?`<div class="row ym"><span>${n}</span><span class="mut">${money(a)} − ${money(b)}</span><b class="${a-b<0?'neg':'pos'}">${money(a-b)}</b></div>`:''}).join('');
+  h+=`<div class="card" style="margin-top:14px"><h2>Mês a mês</h2>${rows||'<p class="mut">Sem lançamentos neste ano.</p>'}</div>`}
+ h+=bars(grp(R,'forma'),'Receitas por forma de pagamento')+bars(grp(D,'cat'),'Despesas por categoria');
+ if(XP=='mes'){const days=[...new Set(L.map(f=>f.data))].sort().reverse();
+  h+=L.length?days.map(k=>`<h2 class="sh">${DN[new Date(k+'T12:00').getDay()]}, ${fdate(k)}</h2>`+L.filter(f=>f.data==k).map(it).join('')).join(''):'<div class="card c"><p class="mut">Nenhum lançamento neste mês. Os atendimentos entram aqui quando você marca "Atendido" na Agenda.</p></div>'}
+ return h+(L.length?'<button class="btn ghost" data-c="csv">Exportar planilha (CSV)</button>':'')}
+function csvText(){const L=FD.filter(f=>inP(f.data)).sort((x,y)=>x.data.localeCompare(y.data)),q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+ return '\ufeff'+['Data;Tipo;Descrição;Categoria;Forma;Valor'].concat(L.map(f=>[q(fdate(f.data)),q(f.tipo=='receita'?'Receita':'Despesa'),q(f.desc),q(f.cat),q(f.forma),(f.tipo=='receita'?'':'-')+(+f.valor).toFixed(2).replace('.',',')].join(';'))).join('\r\n')}
+function csv(){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([csvText()],{type:'text/csv;charset=utf-8'}));l.download='caixa-'+(XP=='ano'?XM.slice(0,4):XM)+'.csv';l.click()}
+function openDone(a){const s=SV.find(x=>x.id==a.servicoId);DA=a;ED=null;XF=FP;
+ shOpen(`<h2>Registrar atendimento</h2><p>${esc(a.nome)} · ${esc(a.servicoNome)}</p><input id="xv" inputmode="decimal" placeholder="Valor recebido (R$)" value="${fmtIn(s&&s.preco)}"><p class="mut">Forma de pagamento</p>${fch()}<button class="btn" data-x="okdone">Registrar</button><button class="btn ghost" data-x="x">Cancelar</button>`)}
+async function okDone(){const a=DA,v=num($('#xv').value);if(!a)return;if(v<0)return toast('Valor inválido');
+ try{const bt=db.batch();bt.update(db.doc('appointments/'+a.id),{status:'atendido',valor:v});
+  if(v>0)bt.set(db.doc('finance/ag_'+a.id),{tipo:'receita',valor:v,data:a.data,desc:a.servicoNome+' · '+a.nome,cat:'Atendimento',forma:XF,apptId:a.id,criadoEm:FV.serverTimestamp()});
+  await bt.commit();localStorage.setItem('fp',XF);FP=XF;shClose();toast('Atendimento registrado')}catch(e){toast('Erro: '+(e.code||e.message))}}
+function openCx(f){ED=f.id?f:null;TP=f.tipo;XF=f.forma||FP;const cs=TP=='receita'?CR:CD;
+ shOpen(`<h2>${ED?'Editar':'Nova'} ${TP}</h2><input id="xv" inputmode="decimal" placeholder="Valor (R$)" value="${fmtIn(f.valor)}"><input id="xd" type="date" value="${f.data||iso(new Date())}"><input id="xs" maxlength="80" placeholder="Descrição (ex.: cola, aluguel)" value="${esc(f.desc)}"><select id="xc">${cs.map(c=>`<option${c==f.cat?' selected':''}>${c}</option>`).join('')}</select><p class="mut">Forma de pagamento</p>${fch()}<button class="btn" data-x="save">Salvar</button>${ED&&!ED.apptId?'<button class="btn ghost" data-x="del">Excluir</button>':''}${ED&&ED.apptId?'<p class="mut">Lançamento de atendimento. Para remover, use Desfazer na Agenda.</p>':''}<button class="btn ghost" data-x="x">Cancelar</button>`)}
+async function saveCx(){const v=num($('#xv').value),d=$('#xd').value;if(!(v>0))return toast('Informe o valor');if(!d)return toast('Escolha a data');
+ const o={tipo:TP,valor:Math.round(v*100)/100,data:d,desc:$('#xs').value.trim().slice(0,80),cat:$('#xc').value,forma:XF};
+ try{if(ED){const bt=db.batch();bt.update(db.doc('finance/'+ED.id),o);if(ED.apptId)bt.update(db.doc('appointments/'+ED.apptId),{valor:o.valor});await bt.commit()}
+  else await db.collection('finance').add({...o,criadoEm:FV.serverTimestamp()});
+  localStorage.setItem('fp',XF);FP=XF;if(!inP(d)){XM=d.slice(0,7);XP='mes'}shClose();loadFin();render();toast('Salvo')}catch(e){toast('Erro: '+(e.code||e.message))}}
+async function delCx(){if(!ED||ED.apptId||!confirm('Excluir este lançamento?'))return;try{await db.doc('finance/'+ED.id).delete();shClose();toast('Lançamento excluído')}catch(e){toast('Erro: '+(e.code||e.message))}}
 function render(){
  document.querySelectorAll('#nv button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
  let h='';
  if(tab=='ag'){const td=iso(new Date()),by=(x,y)=>(x.data+x.hora).localeCompare(y.data+y.hora),al=A.filter(att).sort(by),dl=A.filter(a=>a.data==SD&&!att(a)&&['pendente','confirmado','atendido','faltou'].includes(a.status)).sort(by),ex=A.filter(a=>a.data==SD&&att(a)).length,am=new Date();am.setDate(am.getDate()+1);
   h=pc()+sec('Pedidos de cancelamento ou troca',al.filter(a=>a.pedido))+sec('Aguardando confirmação',al.filter(a=>!a.pedido))+cal()+`<h2 class="sh" id="dl">${DN[new Date(SD+'T12:00').getDay()]}, ${fdate(SD)}${SD==td?' · Hoje':SD==iso(am)?' · Amanhã':''}</h2>`+(dl.length?dl.map(card).join(''):ex?'':'<div class="card c"><p class="mut">Nenhum agendamento neste dia.</p></div>')+(ex?`<p class="mut" style="text-align:center">${ex} aguardando sua ação nos avisos acima.</p>`:'')}
+ if(tab=='cx')h=cxView();
  if(tab=='sv')h=`<div class="card"><h2>Novo serviço</h2><input id="sn" placeholder="Nome (ex.: Volume russo)"><input id="sp" type="number" inputmode="decimal" placeholder="Preço (R$)"><input id="sd" type="number" inputmode="numeric" min="1" max="480" placeholder="Duração em minutos (ex.: 35)"><button class="btn" id="sa">Adicionar</button></div>`+SV.map(s=>`<div class="card row"><div><b>${esc(s.nome)}</b><p class="mut">${s.duracao} min · ${money(s.preco)}${s.ativo?'':' · inativo'}</p></div><div><button class="btn sm ghost" data-s="t" data-i="${s.id}">${s.ativo?'Desativar':'Ativar'}</button><button class="btn sm ghost" data-s="d" data-i="${s.id}">Excluir</button></div></div>`).join('');
  if(tab=='bl'){const td=iso(new Date());
   h=`<div class="card"><h2>Bloquear horário</h2><p class="mut">Folga, compromisso ou qualquer horário em que ninguém pode agendar.</p><input type="date" id="bd1" min="${td}"><label class="mut"><input type="checkbox" id="bdd" style="width:auto;margin-right:6px">Dia inteiro</label><div class="row" style="margin-top:8px"><input type="time" id="bf" value="12:00" style="width:48%"><input type="time" id="bt" value="13:00" style="width:48%"></div><button class="btn" id="ba">Bloquear</button></div>`+BL.filter(b=>b.d>=td).sort((x,y)=>(x.d+x.t).localeCompare(y.d+y.t)).map(b=>`<div class="card row"><div><b>${fdate(b.d)}</b><p class="mut">${b.n>=1440?'Dia inteiro':hm(st(b))+' às '+hm(st(b)+b.n)}</p></div><button class="btn sm ghost" data-b="${b.id}">Remover</button></div>`).join('')}
  if(tab=='cf'){if(!W)W=wk();
-  h=`<div class="card"><h2>Negócio</h2><input id="cn" placeholder="Nome do negócio" value="${esc(CF.nome)}"><input id="cw" type="tel" placeholder="Seu WhatsApp com DDD" value="${esc(CF.whatsapp)}"><p class="mut">Intervalo entre os horários oferecidos</p><select id="cp">${[5,10,15,20,30,45,60].map(m=>`<option value="${m}" ${(CF.passo||30)==m?'selected':''}>${m} min</option>`).join('')}</select><p class="mut">Máx. de agendamentos por telefone por mês</p><input id="cm" type="number" value="${CF.maxAbertos||2}"></div><div class="card"><h2>Dias e horários</h2><p class="mut">Cada dia pode ter horários diferentes. Para o almoço, use dois intervalos (ex.: 09:00–12:00 e 13:00–18:00).</p><div id="wk"></div></div><button class="btn" id="cs">Salvar configurações</button>`+(auth.currentUser&&auth.currentUser.uid==DEV?`<div class="card" style="margin-top:14px"><h2>Programador</h2><input id="ru" placeholder="UID da profissional"><button class="btn" id="rb">Autorizar como profissional</button><input id="pu" style="margin-top:14px" placeholder="URL das notificações (Cloudflare)" value="${esc(CF.pushUrl)}"><button class="btn" id="pb">Salvar URL</button></div>`:'')+'<p class="mut" style="text-align:center;margin-top:16px">Versão 1.4</p>'}
+  h=`<div class="card"><h2>Negócio</h2><input id="cn" placeholder="Nome do negócio" value="${esc(CF.nome)}"><input id="cw" type="tel" placeholder="Seu WhatsApp com DDD" value="${esc(CF.whatsapp)}"><p class="mut">Intervalo entre os horários oferecidos</p><select id="cp">${[5,10,15,20,30,45,60].map(m=>`<option value="${m}" ${(CF.passo||30)==m?'selected':''}>${m} min</option>`).join('')}</select><p class="mut">Máx. de agendamentos por telefone por mês</p><input id="cm" type="number" value="${CF.maxAbertos||2}"></div><div class="card"><h2>Dias e horários</h2><p class="mut">Cada dia pode ter horários diferentes. Para o almoço, use dois intervalos (ex.: 09:00–12:00 e 13:00–18:00).</p><div id="wk"></div></div><button class="btn" id="cs">Salvar configurações</button>`+(auth.currentUser&&auth.currentUser.uid==DEV?`<div class="card" style="margin-top:14px"><h2>Programador</h2><input id="ru" placeholder="UID da profissional"><button class="btn" id="rb">Autorizar como profissional</button><input id="pu" style="margin-top:14px" placeholder="URL das notificações (Cloudflare)" value="${esc(CF.pushUrl)}"><button class="btn" id="pb">Salvar URL</button></div>`:'')+'<p class="mut" style="text-align:center;margin-top:16px">Versão 1.5</p>'}
  $('#bd').innerHTML=h;bind();bind2()}
 function bind(){
  const on=(i,f)=>{const e=$(i);if(e)e.onclick=f},err=e=>toast('Erro: '+(e.code||e.message));
@@ -81,13 +123,24 @@ $('#bd').onclick=async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const a=A.find(x=>x.id==b.dataset.i),k=b.dataset.a,r=db.doc('appointments/'+a.id);
  try{if(k=='ok'){await r.update({status:'confirmado'});window.open(wa(a,msgC(a)),'_blank')}
   else if(k=='keep')await r.update({pedido:FV.delete(),pedidoEm:FV.delete()});
-  else if(k=='done'){const s=SV.find(x=>x.id==a.servicoId);await r.update({status:'atendido',valor:s?+s.preco||0:0})}
+  else if(k=='done')openDone(a);
   else if(k=='miss')await r.update({status:'faltou'});
-  else if(k=='undo')await r.update({status:'confirmado',valor:FV.delete()});
+  else if(k=='undo'){if(a.status=='atendido'&&!confirm('Desfazer? O lançamento deste atendimento no caixa também será removido.'))return;
+   const bt=db.batch();bt.update(r,{status:'confirmado',valor:FV.delete()});bt.delete(db.doc('finance/ag_'+a.id));await bt.commit()}
   else{if(!confirm('Liberar o horário e encerrar este agendamento?'))return;
    const bt=db.batch();bt.update(r,{status:k=='no'?'recusado':'cancelado',pedido:FV.delete(),pedidoEm:FV.delete()});
    bt.delete(db.doc('slots/'+a.data+'_'+a.hora.replace(':','')));locks(a.data,a.hora,a.duracao).forEach(id=>bt.delete(db.doc('locks/'+id)));
    const lk=db.doc('phoneLimits/'+await sha(a.telefone+'|'+a.data.slice(0,7))),ls=await lk.get();
    if(ls.exists)ls.data().n>1?bt.update(lk,{n:ls.data().n-1}):bt.delete(lk);await bt.commit()}
  }catch(err){toast('Erro: '+(err.code||err.message))}};
+$('#bd').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;const k=b.dataset.c,v=b.dataset.v;
+ if(k=='p'){XP=v;render()}
+ else if(k=='mv'){if(XP=='ano')XM=(+XM.slice(0,4)+ +v)+XM.slice(4);else{const[y,m]=XM.split('-').map(Number);XM=iso(new Date(y,m-1+ +v,1)).slice(0,7)}loadFin();render()}
+ else if(k=='new')openCx({tipo:v});
+ else if(k=='ed'){const f=FD.find(x=>x.id==b.dataset.i);if(f)openCx(f)}
+ else if(k=='csv')csv()});
+$('#sheet').onclick=e=>{if(e.target.id=='sheet')return shClose();const b=e.target.closest('[data-x]');if(!b)return;const k=b.dataset.x;
+ if(k=='x')shClose();
+ else if(k=='f'){XF=b.dataset.v;document.querySelectorAll('.fpg .chip').forEach(x=>x.classList.toggle('on',x.dataset.v==XF))}
+ else if(k=='save')saveCx();else if(k=='del')delCx();else if(k=='okdone')okDone()};
 </script></body></html>
