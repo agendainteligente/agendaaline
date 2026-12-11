@@ -1,9 +1,9 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Agendamento</title><meta name="theme-color" content="#a8566a"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=2"></head><body>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Agendamento</title><meta name="theme-color" content="#a8566a"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=3"></head><body>
 <header><h1 id="nome">Agendamento</h1><p>Escolha o serviço, o dia e o horário</p></header><main id="app"></main><div id="toast"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script><script src="common.js?v=3"></script>
 <script>
-let S={abre:'09:00',fecha:'18:00',dias:[1,2,3,4,5,6],maxAbertos:2,nome:'Agendamento',whatsapp:''},svcs=[],sv=null,day='',hr='',busy=new Set(),unsub=null;
+let S={abre:'09:00',fecha:'18:00',dias:[1,2,3,4,5,6],maxAbertos:2,nome:'Agendamento',whatsapp:''},svcs=[],sv=null,day='',hr='',busy=new Set(),unsub=null,more={};
 const app=$('#app'),c=new URLSearchParams(location.search).get('c');
 (async()=>{try{const s=await db.doc('settings/public').get();if(s.exists)S={...S,...s.data()}}catch(e){}
 if(!S.semana){S.semana={};S.dias.forEach(d=>S.semana[d]=[{a:S.abre,b:S.fecha}])}$('#nome').textContent=S.nome;document.title=S.nome;c?mine(c):book()})();
@@ -11,22 +11,25 @@ async function book(){
  try{svcs=(await db.collection('services').where('ativo','==',true).get()).docs.map(d=>({id:d.id,...d.data()}))}catch(e){toast('Erro ao carregar serviços')}
  const sv0=JSON.parse(localStorage.getItem('cli')||'{}');
  app.innerHTML=`<section class="card"><h2>1. Serviço</h2><div id="sv">${svcs.map(s=>`<button class="opt" data-i="${s.id}"><b>${esc(s.nome)}</b><span>${s.duracao} min · ${money(s.preco)}</span></button>`).join('')||'<p class="mut">Nenhum serviço disponível.</p>'}</div></section>
- <section class="card"><h2>2. Dia e horário</h2><input type="date" id="dt"><div id="hs" class="chips"></div></section>
+ <section class="card"><h2>2. Dia e horário</h2><input type="date" id="dt"><div id="hs"></div></section>
  <section class="card"><h2>3. Seus dados</h2><input id="nm" placeholder="Nome completo" autocomplete="name" value="${esc(sv0.nome)}"><input id="tl" type="tel" placeholder="WhatsApp com DDD" autocomplete="tel" value="${esc(sv0.tel)}"><input id="cp" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="CPF"><p class="mut" style="margin:-6px 0 10px 4px;font-size:12px">opcional</p><textarea id="ob" rows="2" placeholder="Observações (opcional)"></textarea><p class="mut">Usamos seus dados só para gerenciar seu agendamento. <a href="privacidade.html">Privacidade</a></p><button class="btn" id="go">Solicitar agendamento</button></section>`;
- $('#sv').onclick=e=>{const b=e.target.closest('.opt');if(!b)return;sv=svcs.find(s=>s.id==b.dataset.i);document.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on',x==b));hr='';slots()};
+ $('#sv').onclick=e=>{const b=e.target.closest('.opt');if(!b)return;sv=svcs.find(s=>s.id==b.dataset.i);document.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on',x==b));hr='';more={};slots()};
  const dt=$('#dt'),t=new Date();dt.min=iso(t);t.setDate(t.getDate()+60);dt.max=iso(t);
- dt.onchange=()=>{day=dt.value;hr='';slots()};$('#go').onclick=send;$('#cp').oninput=e=>{const v=e.target.value.replace(/\D/g,'').slice(0,11);e.target.value=v.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')};slots()}
+ dt.onchange=()=>{day=dt.value;hr='';more={};slots()};$('#go').onclick=send;$('#cp').oninput=e=>{const v=e.target.value.replace(/\D/g,'').slice(0,11);e.target.value=v.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')};slots()}
 function slots(){
  if(unsub)unsub();const h=$('#hs');h.onclick=null;
  if(!sv||!day){h.innerHTML='<p class="mut" style="grid-column:1/-1">Escolha o serviço e o dia.</p>';return}
  unsub=db.collection('slots').where('d','==',day).onSnapshot(q=>{busy=q.docs.map(d=>{const x=d.data(),a=st(x);return[a,a+(x.n||30)]});draw()},()=>toast('Erro ao carregar horários'))}
+const fdur=d=>d<60?d+' min':Math.floor(d/60)+'h'+(d%60?String(d%60).padStart(2,'0'):'');
 function draw(){
- const h=$('#hs'),iv=(S.semana||{})[new Date(day+'T12:00').getDay()]||[],out=[],n=new Date(),nm=n.getHours()*60+n.getMinutes(),today=day==iso(n),p=S.passo||30,L=blk(sv.duracao);
- iv.forEach(i=>{const e=tm(i.b);for(let m=Math.ceil(tm(i.a)/5)*5;m+sv.duracao<=e;m+=p){
-  const ok=!busy.some(r=>m<r[1]&&r[0]<m+L)&&!(today&&m<=nm+30);
-  out.push(`<button class="chip ${hm(m)==hr?'on':''}" ${ok?'':'disabled'} data-h="${hm(m)}">${hm(m)}</button>`)}});
- h.innerHTML=out.join('')||'<p class="mut" style="grid-column:1/-1">Sem atendimento neste dia.</p>';
- h.onclick=e=>{const b=e.target.closest('.chip');if(!b||b.disabled)return;hr=b.dataset.h;draw()}}
+ const h=$('#hs'),iv=(S.semana||{})[new Date(day+'T12:00').getDay()]||[],ls=[],n=new Date(),nm=n.getHours()*60+n.getMinutes(),today=day==iso(n),p=S.passo||30,L=blk(sv.duracao);
+ iv.forEach(i=>{const e=tm(i.b);for(let m=Math.ceil(tm(i.a)/5)*5;m+sv.duracao<=e;m+=p)
+  if(!busy.some(r=>m<r[1]&&r[0]<m+L)&&!(today&&m<=nm+30))ls.push(m)});
+ if(hr&&!ls.includes(tm(hr)))hr='';
+ const g=[['Manhã',0,720],['Tarde',720,1080],['Noite',1080,1440]].map(([t,a,b])=>{const l=ls.filter(m=>m>=a&&m<b),all=more[t],v=all?l:l.slice(0,16);
+  return l.length?`<div class="per"><h3>${t}</h3><div class="chips">${v.map(m=>`<button class="chip ${hm(m)==hr?'on':''}" data-h="${hm(m)}">${hm(m)}</button>`).join('')}</div>${l.length>16&&!all?`<button class="more" data-more="${t}">Ver todos os ${l.length} horários</button>`:''}</div>`:''}).join('');
+ h.innerHTML=(iv.length?`<p class="mut" style="margin:0 0 4px">Duração: ${fdur(sv.duracao)}. Mostramos só os horários em que o serviço cabe inteiro.</p>`:'')+(g||`<p class="mut">${iv.length?'Sem horários livres neste dia. Escolha outro dia.':'Sem atendimento neste dia.'}</p>`);
+ h.onclick=e=>{const m=e.target.closest('[data-more]');if(m){more[m.dataset.more]=1;draw();return}const b=e.target.closest('.chip');if(!b)return;hr=b.dataset.h;draw()}}
 async function send(){
  const nome=$('#nm').value.trim(),raw=$('#tl').value;
  if(!sv||!day||!hr)return toast('Escolha serviço, dia e horário');
@@ -52,7 +55,7 @@ function ics(a,id){const s=tm(a.hora),al=x=>`BEGIN:VALARM\r\nTRIGGER:${x}\r\nACT
  t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Agenda//PT','BEGIN:VEVENT','UID:'+id+'@agenda','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART:'+stamp(a,s),'DTEND:'+stamp(a,s+a.duracao),'SUMMARY:'+a.servicoNome+' - '+S.nome].join('\r\n')+'\r\n'+al('-P1D')+al('-PT2H')+'END:VEVENT\r\nEND:VCALENDAR\r\n';
  const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([t],{type:'text/calendar'}));l.download='agendamento.ics';l.click()}
 function mine(id){
- const r=db.doc('appointments/'+id),L={pendente:'Aguardando confirmação',confirmado:'Confirmado',recusado:'Não confirmado',cancelado:'Cancelado'};
+ const r=db.doc('appointments/'+id),L={pendente:'Aguardando confirmação',confirmado:'Confirmado',recusado:'Não confirmado',cancelado:'Cancelado',atendido:'Atendido',faltou:'Encerrado'};
  r.onSnapshot(s=>{if(!s.exists){app.innerHTML='<section class="card"><p>Agendamento não encontrado.</p></section>';return}
   const a=s.data(),open=['pendente','confirmado'].includes(a.status);
   app.innerHTML=`<section class="card"><span class="tag ${a.status}">${L[a.status]}</span><h2 style="margin-top:12px">${esc(a.servicoNome)}</h2><p>${fdate(a.data)} às ${a.hora}</p><p class="mut">${esc(a.nome)}</p>${a.pedido?`<p class="mut">Pedido de ${a.pedido=='cancelar'?'cancelamento':'troca'} enviado. Aguarde a aprovação.</p>`:open?`<button class="btn ghost" data-p="remarcar">Pedir troca de horário</button><button class="btn ghost" data-p="cancelar">Pedir cancelamento</button>`:''}${a.status=='confirmado'?`<a class="btn" target="_blank" href="${gcal(a)}">Salvar no Google Agenda</a><button class="btn ghost" data-ics>Baixar para outro calendário (.ics)</button>`:''}<a class="btn ghost" href="./">Novo agendamento</a></section>`;
